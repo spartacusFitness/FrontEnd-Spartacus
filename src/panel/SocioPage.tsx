@@ -73,15 +73,6 @@ function MiApp({ yo: yoInicial }: { yo: Yo }) {
     api.catalogo().then(setCatalogo).catch(() => {})
   }, [activa, cargarEntreno])
 
-  if (!yo.sede) {
-    return (
-      <div className="card glass panel-msg">
-        <h1 className="h3">Primero tu sede</h1>
-        <p>Detecta tu sede más cercana para ver sus planes.</p>
-        <Link className="btn btn--red" to="/login">Detectar mi sede</Link>
-      </div>
-    )
-  }
 
   const nombreCorto = yo.apodo ?? yo.nombre?.split(' ')[0] ?? 'atleta'
   const promosHoy = catalogo?.promociones.length ?? 0
@@ -103,6 +94,16 @@ function MiApp({ yo: yoInicial }: { yo: Yo }) {
     const t = setInterval(ver, 60_000)
     return () => clearInterval(t)
   }, [activa, tab])
+
+  if (!yo.sede) {
+    return (
+      <div className="card glass panel-msg">
+        <h1 className="h3">Primero tu sede</h1>
+        <p>Detecta tu sede más cercana para ver sus planes.</p>
+        <Link className="btn btn--red" to="/login">Detectar mi sede</Link>
+      </div>
+    )
+  }
   // Sin membresía vigente todo se ve, pero bloqueado (salvo Pagos y los datos de su cuenta).
   const bloqueada = !!m && !m.vigente
   const icono = (normal: IconoUI): IconoUI => (bloqueada ? 'candado' : normal)

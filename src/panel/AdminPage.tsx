@@ -106,6 +106,7 @@ function Admin({ yo }: { yo: Yo }) {
       {sede && tab === 'productos' && <ProductosTab key={sede.id} sedeId={sede.id} />}
       {sede && tab === 'promociones' && <PromocionesTab key={sede.id} sedeId={sede.id} />}
       {sede && tab === 'retos' && <RetosAdmin key={sede.id} sedeId={sede.id} />}
+      {tab === 'sede' && permitidas === null && <NuevaSede onCreada={(nueva) => { setSedeId(nueva); recargar() }} />}
       {sede && tab === 'sede' && <SedeTab key={sede.id} sede={sede} onGuardada={recargar} esAdmin={permitidas === null} />}
       {sede && tab === 'planes' && <PlanesTab key={sede.id} sedeId={sede.id} />}
       {sede && tab === 'recepcion' && <RecepcionTab key={sede.id} sedeId={sede.id} />}
@@ -116,6 +117,78 @@ function Admin({ yo }: { yo: Yo }) {
 }
 
 /* ---------------- Sede y calendario ---------------- */
+
+/** "san felipe" → "san-felipe" (identificador que pide el servidor). */
+export const slugSede = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
+/** Acepta "21.12, -101.68" (clic derecho en Google Maps) o un enlace con "@21.12,-101.68". */
+export function leerCoordenadas(t: string): { lat: number; lng: number } | null {
+  const m = t.match(/(-?d{1,2}(?:.d+)?)s*,s*(-?d{1,3}(?:.d+)?)/)
+  if (!m) return null
+  const lat = Number(m[1]), lng = Number(m[2])
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null
+}
+
+const SEDE_VACIA = { nombre: '', ciudad: '', direccion: '', coords: '', mapsUrl: '' }
+
+function NuevaSede({ onCreada }: { onCreada: (id: string) => void }) {
+  const id = useId()
+  const [abierto, setAbierto] = useState(false)
+  const [f, setF] = useState(SEDE_VACIA)
+  const crear = useAccion()
+  const cerrar = () => { setF(SEDE_VACIA); setAbierto(false) }
+  const clave = slugSede(f.nombre)
+  const pos = leerCoordenadas(f.coords)
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    crear.run(async () => {
+      if (!pos) throw new ApiError('Pega las coordenadas de la sede (ej. 21.1619, -100.9341).', 400)
+      await api.crearSede({ id: clave, nombre: f.nombre, ciudad: f.ciudad, direccion: f.direccion, ...pos, ...(f.mapsUrl ? { mapsUrl: f.mapsUrl } : {}) })
+      cerrar()
+      onCreada(clave)
+      return `Sede ${f.nombre} creada. Ahora agrega sus planes, recepcionistas y coaches.`
+    })
+  }
+  return (
+    <>
+      <div className="lista-head">
+        <p className="field__hint">Solo el administrador puede dar de alta sedes.</p>
+        <BotonCrear texto="Nueva sede" flotante={false} onClick={() => setAbierto(true)} />
+      </div>
+      {abierto && (
+        <ModalEdicion titulo="Nueva sede" onCerrar={cerrar}>
+          <form className="form" onSubmit={submit}>
+            <div className="form-row">
+              <div className="field">
+                <label htmlFor={`${id}-n`}>Nombre</label>
+                <input id={`${id}-n`} required minLength={2} maxLength={60} placeholder="San Miguel" value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} aria-describedby={`${id}-n-h`} />
+                <p id={`${id}-n-h`} className="field__hint">{clave ? <>Identificador: <strong>{clave}</strong> (no se puede cambiar después)</> : 'Así la verán los socios.'}</p>
+              </div>
+              <div className="field">
+                <label htmlFor={`${id}-c`}>Ciudad</label>
+                <input id={`${id}-c`} required minLength={2} maxLength={80} value={f.ciudad} onChange={(e) => setF({ ...f, ciudad: e.target.value })} />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-d`}>Dirección</label>
+              <input id={`${id}-d`} required minLength={5} maxLength={200} value={f.direccion} onChange={(e) => setF({ ...f, direccion: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-g`}>Coordenadas</label>
+              <input id={`${id}-g`} required inputMode="decimal" placeholder="21.1619, -100.9341" value={f.coords} onChange={(e) => setF({ ...f, coords: e.target.value })} aria-describedby={`${id}-g-h`} aria-invalid={f.coords !== '' && !pos} />
+              <p id={`${id}-g-h`} className="field__hint">{f.coords && !pos ? 'No se reconocen. Deben verse como 21.1619, -100.9341.' : 'En Google Maps haz clic derecho sobre el gym y toca las coordenadas para copiarlas. Sirven para mostrar la sede más cercana al socio.'}</p>
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-m`}>Enlace de Google Maps (opcional)</label>
+              <input id={`${id}-m`} type="url" value={f.mapsUrl} onChange={(e) => setF({ ...f, mapsUrl: e.target.value })} />
+            </div>
+            {crear.avisos}
+            <BotonesEdicion cambios={hayCambios(SEDE_VACIA, f)} busy={crear.busy} onCancelar={cerrar} texto="Crear sede" />
+          </form>
+        </ModalEdicion>
+      )}
+    </>
+  )
+}
 
 function SedeTab({ sede, onGuardada, esAdmin }: { sede: Sede; onGuardada: () => void; esAdmin: boolean }) {
   const id = useId()

@@ -349,6 +349,7 @@ export const api = {
     authed<Resumen>('GET', `/reportes/resumen?desde=${desde}&hasta=${hasta}${sedeId ? `&sedeId=${sedeId}` : ''}`),
 
   sedes: () => authed<Sede[]>('GET', '/sedes'),
+  crearSede: (data: Omit<Sede, 'mapsUrl' | 'diasSinServicio' | 'antipassbackMin' | 'activa'> & { mapsUrl?: string }) => authed<Sede>('POST', '/sedes', data),
   editarSede: (id: string, data: Partial<Omit<Sede, 'id' | 'diasSinServicio'>> & { diasSinServicio?: number[] }) =>
     authed<Sede>('PATCH', `/sedes/${id}`, data),
   diasCerrados: (id: string) => authed<DiaCerrado[]>('GET', `/sedes/${id}/dias-cerrados`),
