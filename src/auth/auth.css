@@ -339,3 +339,13 @@ input:focus-visible + .perfil__foto, .perfil__foto:has(+ input:focus-visible) { 
 /* Auditoría UX: botón Mostrar contraseña con área táctil de 44px */
 .field__toggle { min-height: 44px; }
 .field__link { display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; }
+
+/* Requisitos de contraseña (se marcan en vivo) */
+.reglas { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 4px; font-size: 14px; color: var(--grey-l); }
+.reglas li { display: flex; align-items: center; gap: 8px; transition: color 0.2s var(--ease-out); }
+.reglas li > span[aria-hidden] { width: 1.1em; text-align: center; font-weight: 900; }
+.reglas li.is-ok { color: #4ade80; }
+.reglas__match.is-ok { color: #4ade80; }
+.reglas__match.is-bad { color: #ff6b66; }
+.field input[aria-invalid='true'] { border-color: #ff6b66; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

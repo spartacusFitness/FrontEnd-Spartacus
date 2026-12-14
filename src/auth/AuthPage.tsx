@@ -83,6 +83,7 @@ export default function AuthPage({ mode }: { mode: Mode }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [password2, setPassword2] = useState('')
   const [loc, setLoc] = useState<Locate>({ state: 'idle' })
   const [show, setShow] = useState(false)
   const [remember, setRememberState] = useState(getRemember)
@@ -191,6 +192,14 @@ export default function AuthPage({ mode }: { mode: Mode }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    if ((mode === 'register' || mode === 'reset') && !contrasenaValida(password)) {
+      setError('Tu contraseña aún no cumple todos los requisitos.')
+      return
+    }
+    if ((mode === 'register' || mode === 'reset') && password !== password2) {
+      setError('Las contraseñas no coinciden.')
+      return
+    }
     if (mode === 'register' && loc.state !== 'done') {
       setError('Detecta tu sede más cercana para continuar.')
       return
@@ -263,8 +272,9 @@ export default function AuthPage({ mode }: { mode: Mode }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <p id={`${id}-pass-hint`} className="field__hint">Mínimo 8 caracteres.</p>
+          <ReglasContrasena id={`${id}-pass-hint`} password={password} />
         </div>
+        <ConfirmarContrasena id={id} show={show} password={password} value={password2} onChange={setPassword2} />
         {error && <p className="auth__error" role="alert">{error}</p>}
         <button type="submit" className="btn btn--red auth__submit" disabled={busy}>
           {busy ? 'Guardando…' : 'Guardar contraseña'}
@@ -421,8 +431,9 @@ export default function AuthPage({ mode }: { mode: Mode }) {
                 {show ? 'Ocultar' : 'Mostrar'}
               </button>
             </div>
-            {!isLogin && <p id={`${id}-pass-hint`} className="field__hint">Mínimo 8 caracteres.</p>}
+            {!isLogin && <ReglasContrasena id={`${id}-pass-hint`} password={password} />}
           </div>
+          {!isLogin && <ConfirmarContrasena id={id} show={show} password={password} value={password2} onChange={setPassword2} />}
           {!isLogin && (
             <div className="field" role="group" aria-labelledby={`${id}-sede`}>
               <span id={`${id}-sede`} className="field__label">Tu sede</span>
@@ -475,5 +486,58 @@ export default function AuthPage({ mode }: { mode: Mode }) {
         </section>
       </main>
     </>
+  )
+}
+
+/** Requisitos de contraseña para cuentas nuevas y contraseñas nuevas. */
+const REGLAS: { texto: string; ok: (p: string) => boolean }[] = [
+  { texto: 'Mínimo 8 caracteres', ok: (p) => p.length >= 8 },
+  { texto: 'Una letra minúscula', ok: (p) => /\p{Ll}/u.test(p) },
+  { texto: 'Una letra mayúscula', ok: (p) => /\p{Lu}/u.test(p) },
+  { texto: 'Un número', ok: (p) => /\d/.test(p) },
+  { texto: 'Un carácter especial (!@#$%&*…)', ok: (p) => /[^\p{L}\d\s]/u.test(p) },
+]
+const contrasenaValida = (p: string) => REGLAS.every((r) => r.ok(p))
+
+/** Lista que se va marcando mientras la persona escribe. */
+function ReglasContrasena({ id, password }: { id: string; password: string }) {
+  return (
+    <ul id={id} className="reglas" aria-live="polite">
+      {REGLAS.map((r) => {
+        const ok = r.ok(password)
+        return (
+          <li key={r.texto} className={ok ? 'is-ok' : ''}>
+            <span aria-hidden="true">{ok ? '✓' : '○'}</span>
+            {r.texto}
+            <span className="sr-only">{ok ? ': cumplido' : ': falta'}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** Segundo campo para repetir la contraseña, con aviso en vivo de si coinciden. */
+function ConfirmarContrasena({ id, show, password, value, onChange }: { id: string; show: boolean; password: string; value: string; onChange: (v: string) => void }) {
+  const coincide = value.length > 0 && value === password
+  const falla = value.length > 0 && !password.startsWith(value)
+  return (
+    <div className="field">
+      <label htmlFor={`${id}-pass2`}>Repite tu contraseña</label>
+      <input
+        id={`${id}-pass2`}
+        name="password2"
+        type={show ? 'text' : 'password'}
+        autoComplete="new-password"
+        required
+        aria-invalid={falla || undefined}
+        aria-describedby={`${id}-pass2-hint`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <p id={`${id}-pass2-hint`} className={`field__hint reglas__match${coincide ? ' is-ok' : falla ? ' is-bad' : ''}`} aria-live="polite">
+        {coincide ? '✓ Las contraseñas coinciden' : falla ? '✗ No coinciden' : 'Escríbela otra vez para confirmar.'}
+      </p>
+    </div>
   )
 }
