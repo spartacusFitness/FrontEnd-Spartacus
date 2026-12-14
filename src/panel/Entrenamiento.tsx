@@ -107,7 +107,7 @@ export function RutinaVista({ rutina }: { rutina: Rutina }) {
         <div>
           <h3 className="h3">{rutina.nombre}</h3>
           <p className="field__hint">
-            {rutina.coach ? `Por ${rutina.coach}` : 'Rutina'} · {DIAS_SEMANA_TEXTO(rutina.dias.map((d) => d.diaSemana))}
+            {rutina.coach ? `Por ${rutina.coach}` : rutina.propia ? 'Generada por ti' : 'Rutina'} · {DIAS_SEMANA_TEXTO(rutina.dias.map((d) => d.diaSemana))}
           </p>
         </div>
         <span className={`tag ${deHoy ? 'tag--ok' : ''}`}>{deHoy ? `Hoy: ${deHoy.categorias.map(grupo).join(', ') || 'entrenas'}` : 'Hoy descansas'}</span>

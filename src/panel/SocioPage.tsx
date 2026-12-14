@@ -5,8 +5,9 @@ import { AvancePeso, DIAS_LARGO, OBJETIVOS, RachaVista, RutinaVista, SEMANA, equ
 import { Icono } from './Icono'
 import { IconoNav, Pestanas, avisar, confirmarExito, type IconoUI, useVerMas, destacadosPrimero, BotonesEdicion, ModalEdicion, hayCambios } from './Navegacion'
 import { ChatSocio, ComunidadSocio } from './Comunidad'
+import { RostroSocio } from './Checador'
 import { PanelLayout, tiene } from './PanelLayout'
-import { api, fechaLarga, horaMx, pesos, type Catalogo, type FichaEntrenamiento, type MiMembresia, type Nutricion, type Objetivo, type Plan, type Promocion, type Sexo } from './api'
+import { api, fechaLarga, horaMx, pesos, type Catalogo, type FichaEntrenamiento, type MiMembresia, type Nutricion, type Objetivo, type Plan, type Promocion, type Rutina, type RutinaInput, type Sexo } from './api'
 
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : 'Algo salió mal. Inténtalo de nuevo.')
 
@@ -124,28 +125,24 @@ function MiApp({ yo: yoInicial }: { yo: Yo }) {
         items={[
           { id: 'inicio', texto: 'Inicio', icono: 'inicio', principal: true },
           { id: 'rutina', texto: 'Rutina', icono: icono('coaches'), principal: true },
-          { id: 'nutricion', texto: 'Nutrición', icono: icono('nutricion'), principal: true },
+          { id: 'comunidad', texto: 'Comunidad', icono: icono('comunidad'), principal: true },
           { id: 'pagos', texto: 'Pagos', icono: 'membresia', principal: true },
+          { id: 'nutricion', texto: 'Nutrición', icono: icono('nutricion') },
           { id: 'tienda', texto: 'Tienda', icono: icono('venta'), aviso: promosNuevas || undefined },
-          { id: 'comunidad', texto: 'Comunidad', icono: icono('comunidad') },
           { id: 'coach', texto: 'Mi coach', icono: icono('mensajes'), aviso: sinLeer || undefined },
           { id: 'perfil', texto: 'Perfil', icono: 'perfil' },
         ]}
       />
 
       {tab === 'inicio' && <Inicio m={m} ficha={ficha} nutri={nutri} promosHoy={promosHoy} promo={catalogo?.promociones.find((p) => p.imagenUrl) ?? catalogo?.promociones[0] ?? null} ir={setTab} bloqueada={bloqueada} />}
-      {bloqueada && tab === 'comunidad' && <Bloqueado titulo="Comunidad" incluye={['Tus logros', 'Ranking del mes de tu sede (opcional)', 'Retos con premio']} ir={setTab} />}
+      {bloqueada && tab === 'comunidad' && <Bloqueado titulo="Comunidad" incluye={['Muro de tu sede: publica y comparte', 'Medallas para compartir en redes', 'Rankings por categoría (opcional)', 'Retos con premio']} ir={setTab} />}
       {bloqueada && tab === 'coach' && <Bloqueado titulo="Mi coach" incluye={['Pregúntale a los coaches de tu sede']} ir={setTab} />}
-      {!bloqueada && tab === 'comunidad' && <ComunidadSocio />}
+      {!bloqueada && tab === 'comunidad' && <ComunidadSocio sede={yo.sede.nombre} />}
       {!bloqueada && tab === 'coach' && <ChatSocio />}
-      {bloqueada && tab === 'rutina' && <Bloqueado titulo="Mi rutina" incluye={['Tu rutina semanal hecha por tu coach', 'Ejercicios, series, repeticiones y descansos', 'Indicaciones de cada ejercicio']} ir={setTab} />}
+      {bloqueada && tab === 'rutina' && <Bloqueado titulo="Mi rutina" incluye={['Tu rutina semanal (la generas tú o tu coach)', 'Ejercicios, series, repeticiones y descansos', 'Indicaciones de cada ejercicio']} ir={setTab} />}
       {bloqueada && tab === 'nutricion' && <Bloqueado titulo="Mi nutrición" incluye={['Calorías y macros según tu objetivo', 'Ideas de comidas sin tus alérgenos', 'Consejos para tu objetivo']} ir={setTab} />}
       {bloqueada && tab === 'tienda' && <Bloqueado titulo="Tienda" incluye={['Promociones del día', 'Productos disponibles en tu sede']} ir={setTab} />}
-      {!bloqueada && tab === 'rutina' && (
-        <div className="card glass form">
-          {ficha?.rutina ? <RutinaVista rutina={ficha.rutina} /> : <p>Tu coach todavía no te asigna rutina. Pídesela en tu siguiente visita.</p>}
-        </div>
-      )}
+      {!bloqueada && tab === 'rutina' && <MiRutina ficha={ficha} onCambio={cargarEntreno} />}
       {!bloqueada && tab === 'nutricion' && <NutricionVista nutri={nutri} ir={setTab} />}
       {tab === 'pagos' && <Pagos yo={yo} m={m} planes={planes} onCambio={cargarMembresia} />}
       {!bloqueada && tab === 'tienda' && <Tienda catalogo={catalogo} />}
@@ -164,6 +161,84 @@ function MiApp({ yo: yoInicial }: { yo: Yo }) {
 }
 
 /** Función que existe pero requiere membresía: se ve en gris con lo que incluye. */
+/* ---------------- Mi rutina ---------------- */
+
+/**
+ * El socio ve su rutina y puede generar una con el MISMO sistema que usa el coach (su objetivo, nivel,
+ * edad, salud y las máquinas de su sede). Ve la propuesta completa antes de aceptarla.
+ */
+function MiRutina({ ficha, onCambio }: { ficha: FichaEntrenamiento | null; onCambio: () => void }) {
+  const acc = useAccion()
+  const [dias, setDias] = useState('')
+  const [propuesta, setPropuesta] = useState<{ rutina: RutinaInput; vista: Rutina; razones: string[] } | null>(null)
+  const rutina = ficha?.rutina ?? null
+  const deCoach = !!rutina && !rutina.propia
+  const generar = () =>
+    acc.run(async () => {
+      setPropuesta(await api.generarMiRutina(dias ? Number(dias) : undefined))
+    })
+  const aceptar = () => {
+    if (!propuesta) return
+    if (deCoach && !window.confirm(`Tu rutina actual es de ${rutina!.coach ?? 'tu coach'}. ¿Cambiarla por la nueva? La anterior queda guardada en tu historial.`)) return
+    acc.run(async () => {
+      await api.guardarMiRutina(propuesta.rutina)
+      setPropuesta(null)
+      onCambio()
+      confirmarExito('Rutina lista', 'Ya es tu rutina de la semana.', 'Tu coach la puede ajustar cuando quieras.')
+    })
+  }
+
+  const generador = (
+    <div className="editor__generar">
+      <label className="field">
+        <span className="field__label">Días por semana</span>
+        <select className="select" value={dias} onChange={(e) => setDias(e.target.value)}>
+          <option value="">Según mis visitas</option>
+          {[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} días</option>)}
+        </select>
+      </label>
+      <button type="button" className="btn btn--red" disabled={acc.busy} onClick={generar}>
+        {acc.busy ? 'Generando…' : propuesta ? 'Generar otra' : 'Generar mi rutina'}
+      </button>
+    </div>
+  )
+
+  if (propuesta) {
+    return (
+      <div className="card glass form">
+        <h2 className="h3">Tu rutina propuesta</h2>
+        {generador}
+        {propuesta.razones.length > 0 && (
+          <div className="editor__razones">
+            <strong>Por qué así</strong>
+            <ul>{propuesta.razones.map((r) => <li key={r}>{r}</li>)}</ul>
+          </div>
+        )}
+        <RutinaVista rutina={propuesta.vista} />
+        <div className="edicion__botones">
+          <button type="button" className="btn btn--glass glass" disabled={acc.busy} onClick={() => setPropuesta(null)}>Cancelar</button>
+          <button type="button" className="btn btn--red" disabled={acc.busy} onClick={aceptar}>Usar esta rutina</button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <>
+      <div className="card glass form">
+        {rutina ? <RutinaVista rutina={rutina} /> : <p>Todavía no tienes rutina. Genérala aquí con tu objetivo, nivel y las máquinas de tu sede, o pídesela a tu coach.</p>}
+      </div>
+      <div className="card glass form">
+        <h2 className="h3">{rutina ? 'Generar una nueva' : 'Generar mi rutina'}</h2>
+        <p className="field__hint">
+          Usa el mismo sistema que tu coach: tu objetivo, tu edad, tus datos de salud y las máquinas de tu sede.
+          {!ficha?.objetivo && ' Para que te quede mejor, primero indica tu objetivo en Perfil.'}
+        </p>
+        {generador}
+      </div>
+    </>
+  )
+}
+
 function Bloqueado({ titulo, incluye, ir, compacto = false }: { titulo: string; incluye: string[]; ir: (t: Tab) => void; compacto?: boolean }) {
   return (
     <div className={`card glass bloqueado ${compacto ? 'bloqueado--compacto' : ''}`}>
@@ -208,6 +283,7 @@ function Inicio({ m, ficha, nutri, promosHoy, promo, ir, bloqueada }: { m: MiMem
         </div>
       )}
       {!bloqueada && (<>
+      {m?.vigente && <RostroSocio propio soloSiFalta sedeId={m.sedeId ?? ''} perfilId="" nombre="" />}
 
       <div className="grid-2">
         <div className="card glass">
@@ -216,7 +292,7 @@ function Inicio({ m, ficha, nutri, promosHoy, promo, ir, bloqueada }: { m: MiMem
         </div>
         <div className="card glass form">
           <h2 className="h3">Hoy toca</h2>
-          {!rutina && <p>Aún no tienes rutina. Tu coach te la asigna en tu siguiente visita.</p>}
+          {!rutina && <p>Aún no tienes rutina. Genérala en la pestaña Rutina o pídesela a tu coach.</p>}
           {rutina && !deHoy && (
             <p>
               Hoy descansas.{siguiente !== undefined && <> Tu próximo entrenamiento es el <strong>{DIAS_LARGO[siguiente].toLowerCase()}</strong>.</>}
@@ -275,7 +351,7 @@ function Inicio({ m, ficha, nutri, promosHoy, promo, ir, bloqueada }: { m: MiMem
         </div>
         <div className="card glass form">
           <h2 className="h3">Comunidad</h2>
-          <p>Tus logros, el ranking del mes de tu sede y retos con premio.</p>
+          <p>El muro de tu sede, tus medallas para compartir, rankings y retos con premio.</p>
           <button type="button" className="btn btn--glass glass" onClick={() => ir('comunidad')}>Ver comunidad</button>
         </div>
       </div>
@@ -563,6 +639,7 @@ function Perfil({ yo, ficha, onYo, onCambio, bloqueada, ir }: { yo: Yo; ficha: F
 
   return (
     <>
+      <RostroSocio propio sedeId={yo.sede?.id ?? ''} perfilId={yo.id} nombre="" />
       <div className="grid-2">
         <div className="card glass form">
           <h2 className="h3">Mi perfil</h2>

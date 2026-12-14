@@ -180,9 +180,38 @@ export interface Logro { clave: string; titulo: string; descripcion: string; obt
 export interface RetoSocio { id: number; nombre: string; descripcion: string | null; meta: number; desde: string; hasta: string; premio: string | null; terminado: boolean; inscrito: boolean; dias: number; cumplido: boolean }
 export interface Comunidad {
   logros: Logro[]
+  rankings: RankingCategoria[]
   ranking: { mes: string; participantes: number; top: { lugar: number; nombre: string; dias: number; soyYo: boolean }[]; miLugar: { lugar: number; dias: number } | null; participo: boolean; nombrePublico: string }
   retos: RetoSocio[]
 }
+export interface RankingCategoria {
+  clave: 'asistencia' | 'racha' | 'medallas' | 'retos'
+  titulo: string
+  /** [singular, plural] */
+  unidad: [string, string]
+  participantes: number
+  top: { lugar: number; nombre: string; fotoUrl: string | null; valor: number; soyYo: boolean }[]
+  miLugar: { lugar: number; valor: number } | null
+}
+export interface Publicacion {
+  id: number
+  tipo: 'texto' | 'logro' | 'reto'
+  texto: string | null
+  fotoUrl: string | null
+  insignia: { clave: string; titulo: string; descripcion: string } | null
+  autor: { nombre: string; fotoUrl: string | null }
+  mia: boolean
+  oculta: boolean
+  fecha: string
+  animos: number
+  meAnima: boolean
+  comentarios: number
+  reportada: boolean
+  /** solo para la administración */
+  reportes?: number
+}
+export interface ComentarioMuro { id: number; texto: string; fecha: string; autor: { nombre: string; fotoUrl: string | null }; mio: boolean }
+export interface PublicacionInput { texto?: string | null; fotoPath?: string | null; logro?: string | null; retoId?: number | null }
 export interface RetoAdmin { id: number; nombre: string; descripcion: string | null; meta: number; desde: string; hasta: string; premio: string | null; activo: boolean; inscritos: number; cumplieron: { nombre: string; dias: number }[] }
 export interface RetoInput { nombre: string; descripcion: string | null; meta: number; desde: string; hasta: string; premio: string | null }
 export interface Mensaje { id: number; texto: string; deCoach: boolean; autor?: string | null; fecha: string; leido?: boolean }
@@ -278,6 +307,8 @@ export interface Rutina {
   nombre: string
   notas: string | null
   coach: string | null
+  /** la generó el propio socio desde su app */
+  propia?: boolean
   actualizada: string
   dias: { diaSemana: number; categorias: GrupoMuscular[]; notas: string | null; ejercicios: RutinaEjercicio[] }[]
 }
@@ -326,6 +357,96 @@ export interface FichaEntrenamiento {
   rutina: Rutina | null
 }
 
+/* ---------- Checador facial ---------- */
+
+export type EstadoRostroChecador = 'listo' | 'pendiente' | 'rechazado' | 'sin_membresia' | 'sin_rostro' | 'quitado_cuenta' | 'quitado_rostro'
+
+export interface EstadoRostro {
+  pin: string | null
+  tieneRostro: boolean
+  rostroEn: string | null
+  vigente: boolean
+  checadores: { sn: string; nombre: string; enLinea?: boolean; estado: EstadoRostroChecador; codigo?: number | null; quitadoEn?: string | null }[]
+}
+
+export interface Checador {
+  sn: string
+  sedeId: string
+  nombre: string
+  activo: boolean
+  pinsProtegidos: string
+  ipPermitida: string | null
+  enLinea: boolean
+  ultimaConexion: string | null
+  ip: string | null
+  firmware: string | null
+  usuariosEquipo: number | null
+  rostrosEquipo: number | null
+  sociosSincronizados: number
+  comandosPendientes: number
+  erroresHoy: number
+}
+
+export interface ChecadorRecepcion {
+  sn: string
+  nombre: string
+  enLinea: boolean
+}
+
+/** Alguien acaba de pasar por el checador (aviso en recepción). */
+export interface AccesoReciente {
+  id: number
+  hora: string
+  verificacion: number | null
+  checador: string
+  tipo: 'socio' | 'ajeno' | 'admin_equipo'
+  pin: string
+  perfil: { id: string; nombre: string; foto: string | null } | null
+  membresia: { plan: string; fin: string } | null
+  /** pasó la cara otra vez hace estos segundos (menos de 2 min): no cuenta como otra entrada */
+  repetidoHaceSeg: number | null
+  /** cuántas veces ha entrado hoy, contando esta */
+  entradaDelDia: number
+}
+
+export type MotivoApertura = 'visita' | 'socio' | 'proveedor' | 'personal' | 'emergencia' | 'otro'
+
+export interface PuertaRecepcion {
+  checadores: ChecadorRecepcion[]
+  pases: { id: number; perfilId: string; nombre: string; venceEn: string }[]
+  esperaHasta: string | null
+  /** recepción confirma cada apertura a mano con el PIN de quien tiene el turno */
+  pidePin: boolean
+  responsable: string | null
+}
+
+export interface AperturaPuerta {
+  id: number
+  hora: string
+  motivo: MotivoApertura
+  detalle: string | null
+  resultado: 'pendiente' | 'ok' | 'error'
+  sospechosa: boolean
+  razones: string | null
+  para: string | null
+  recepcionista: string | null
+  cuenta: string | null
+}
+
+export interface AccesoChecador {
+  id: number
+  sn: string
+  pin: string
+  hora: string
+  verificacion: number | null
+  contado: boolean
+  alerta: 'ajeno' | 'sin_membresia' | null
+  repetido: boolean
+  entradaDelDia: number | null
+  perfilId: string | null
+  nombre: string | null
+}
+
 export const api = {
   /* tienda (admin/encargado; recepción solo ve y registra entradas) */
   productos: (id: string, todos = false) => authed<Producto[]>('GET', `/sedes/${id}/productos${todos ? '?todos=1' : ''}`),
@@ -343,7 +464,7 @@ export const api = {
   editarPromo: (id: string, pid: number, data: Record<string, unknown>) => authed<Promocion>('PATCH', `/sedes/${id}/promociones/${pid}`, data),
   firmaImagenPromo: (id: string, tipo: string) => authed<{ path: string; token: string }>('POST', `/sedes/${id}/promociones/imagen`, { tipo }),
   vender: (s: string, items: ItemVenta[], metodo: 'efectivo' | 'terminal', perfilId?: string) =>
-    authed<{ pagoId: number; total: number }>('POST', `/recepcion/${s}/ventas`, { items, metodo, ...(perfilId ? { perfilId } : {}) }),
+    authed<{ pagoId: number; total: number; pasesVisita: number }>('POST', `/recepcion/${s}/ventas`, { items, metodo, ...(perfilId ? { perfilId } : {}) }),
   catalogo: () => authed<Catalogo>('GET', '/yo/tienda'),
   resumen: (desde: string, hasta: string, sedeId?: string) =>
     authed<Resumen>('GET', `/reportes/resumen?desde=${desde}&hasta=${hasta}${sedeId ? `&sedeId=${sedeId}` : ''}`),
@@ -364,7 +485,7 @@ export const api = {
   crearPlan: (id: string, data: Omit<Plan, 'id' | 'sedeId' | 'activo' | 'descripcion'> & { descripcion?: string }) =>
     authed<Plan>('POST', `/sedes/${id}/planes`, data),
   editarPlan: (id: string, pid: number, data: Partial<Omit<Plan, 'id' | 'sedeId'>>) => authed<Plan>('PATCH', `/sedes/${id}/planes/${pid}`, data),
-  bitacora: (id: string) => authed<EntradaBitacora[]>('GET', `/sedes/${id}/bitacora`),
+  bitacora: (id: string, tipo?: 'ventas' | 'incidencias' | 'otros') => authed<EntradaBitacora[]>('GET', `/sedes/${id}/bitacora${tipo ? `?tipo=${tipo}` : ''}`),
 
   /* ---------- Recepción ---------- */
   estado: (s: string) => authed<EstadoRecepcion>('GET', `/recepcion/${s}/estado`),
@@ -380,12 +501,6 @@ export const api = {
     authed<{ id: string; nombre: string; email: string; correoEnviado: boolean }>('POST', `/recepcion/${s}/socios`, data),
   cobrar: (s: string, data: { perfilId: string; planId: number; metodo: 'efectivo' | 'terminal'; solicitudId?: number; credencialValidada?: boolean }) =>
     authed<{ pagoId: number; total: number; inicio: string; fin: string }>('POST', `/recepcion/${s}/cobros`, data),
-  entrada: (s: string, perfilId: string) =>
-    authed<{ id: number; resultado: 'permitida' | 'rechazada_passback' | 'rechazada_sin_membresia'; fin: string | null; antipassbackMin: number }>(
-      'POST',
-      `/recepcion/${s}/asistencias`,
-      { perfilId },
-    ),
 
   /* ---------- Socio ---------- */
   miMembresia: () => authed<MiMembresia>('GET', '/yo/membresia'),
@@ -395,6 +510,21 @@ export const api = {
   miSalud: (data: { condiciones: string | null; alergias: string | null }) => authed<{ condiciones: string | null; alergias: string | null }>('PUT', '/yo/salud', data),
   miNutricion: () => authed<Nutricion>('GET', '/yo/nutricion'),
   miComunidad: () => authed<Comunidad>('GET', '/yo/comunidad'),
+  miMuro: (antesDe?: number) => authed<{ publicaciones: Publicacion[]; hayMas: boolean }>('GET', `/yo/muro${antesDe ? `?antesDe=${antesDe}` : ''}`),
+  fotoMuro: () => authed<{ path: string; token: string }>('POST', '/yo/muro/foto'),
+  publicar: (data: PublicacionInput) => authed<Publicacion>('POST', '/yo/muro', data),
+  borrarPublicacion: (id: number) => authed<void>('DELETE', `/yo/muro/${id}`),
+  animar: (id: number, si: boolean) => authed<{ animos: number; meAnima: boolean }>('PUT', `/yo/muro/${id}/animo`, { si }),
+  comentariosMuro: (id: number) => authed<ComentarioMuro[]>('GET', `/yo/muro/${id}/comentarios`),
+  comentar: (id: number, texto: string) => authed<ComentarioMuro[]>('POST', `/yo/muro/${id}/comentarios`, { texto }),
+  borrarComentario: (id: number, cid: number) => authed<void>('DELETE', `/yo/muro/${id}/comentarios/${cid}`),
+  reportar: (id: number, motivo: string | null) => authed<{ oculta: boolean }>('POST', `/yo/muro/${id}/reporte`, { motivo }),
+  muroAdmin: (s: string, antesDe?: number) => authed<{ publicaciones: Publicacion[]; hayMas: boolean }>('GET', `/sedes/${s}/muro${antesDe ? `?antesDe=${antesDe}` : ''}`),
+  muroReportadas: (s: string) => authed<Publicacion[]>('GET', `/sedes/${s}/muro/reportadas`),
+  comentariosAdmin: (s: string, id: number) => authed<ComentarioMuro[]>('GET', `/sedes/${s}/muro/${id}/comentarios`),
+  moderar: (s: string, id: number, oculta: boolean) => authed<void>('PATCH', `/sedes/${s}/muro/${id}`, { oculta }),
+  borrarPublicacionAdmin: (s: string, id: number) => authed<void>('DELETE', `/sedes/${s}/muro/${id}`),
+  borrarComentarioAdmin: (s: string, id: number, cid: number) => authed<void>('DELETE', `/sedes/${s}/muro/${id}/comentarios/${cid}`),
   miRanking: (participar: boolean) => authed<void>('PUT', '/yo/ranking', { participar }),
   inscribirReto: (id: number) => authed<void>('POST', `/yo/retos/${id}`),
   salirReto: (id: number) => authed<void>('DELETE', `/yo/retos/${id}`),
@@ -429,4 +559,26 @@ export const api = {
   editarMaquina: (s: string, id: number, data: Partial<Pick<Maquina, 'nombre' | 'categoria' | 'activa'>>) => authed<Maquina>('PATCH', `/coach/${s}/maquinas/${id}`, data),
   crearEjercicio: (s: string, data: Omit<Ejercicio, 'id' | 'maquina' | 'activo'>) => authed<Ejercicio>('POST', `/coach/${s}/ejercicios`, data),
   editarEjercicio: (s: string, id: number, data: Partial<Omit<Ejercicio, 'id' | 'maquina'>>) => authed<Ejercicio>('PATCH', `/coach/${s}/ejercicios/${id}`, data),
+  /* checador facial */
+  estadoRostro: (s: string, perfilId: string) => authed<EstadoRostro>('GET', `/recepcion/${s}/socios/${perfilId}/rostro`),
+  firmaRostro: (s: string, perfilId: string) => authed<{ path: string; token: string }>('POST', `/recepcion/${s}/socios/${perfilId}/rostro/subida`),
+  guardarRostro: (s: string, perfilId: string, path: string) => authed<EstadoRostro>('POST', `/recepcion/${s}/socios/${perfilId}/rostro`, { path }),
+  generarMiRutina: (dias?: number) =>
+    authed<{ rutina: RutinaInput; vista: Rutina; razones: string[] }>('POST', '/yo/rutina/generar', dias ? { dias } : {}),
+  guardarMiRutina: (data: RutinaInput) => authed<Rutina>('PUT', '/yo/rutina', data),
+  miRostro: () => authed<EstadoRostro & { puedeRegistrar: boolean }>('GET', '/yo/rostro'),
+  firmaMiRostro: () => authed<{ path: string; token: string }>('POST', '/yo/rostro/subida'),
+  guardarMiRostro: (path: string) => authed<EstadoRostro & { puedeRegistrar: boolean }>('POST', '/yo/rostro', { path }),
+  reponerRostro: (s: string, perfilId: string) => authed<EstadoRostro>('POST', `/recepcion/${s}/socios/${perfilId}/rostro/reponer`),
+  puertaRecepcion: (s: string) => authed<PuertaRecepcion>('GET', `/recepcion/${s}/checador`),
+  abrirPuerta: (s: string, data: { sn?: string; motivo: MotivoApertura; detalle?: string; perfilId?: string; paseId?: number; pin?: string }) =>
+    authed<{ id: number; sn: string; nombre: string; sospechosa: boolean }>('POST', `/recepcion/${s}/checador/abrir`, data),
+  aperturas: (sedeId: string) => authed<AperturaPuerta[]>('GET', `/checadores/aperturas/${sedeId}`),
+  estadoAbrir: (s: string, id: number) => authed<{ id: number; estado: 'pendiente' | 'enviado' | 'ok' | 'error'; codigo: number | null }>('GET', `/recepcion/${s}/checador/abrir/${id}`),
+  accesosRecientes: (s: string, despues: number | null) =>
+    authed<{ ultimo: number; accesos: AccesoReciente[] }>('GET', `/recepcion/${s}/checador/accesos${despues === null ? '' : `?despues=${despues}`}`),
+  checadores: (sedeId: string) => authed<Checador[]>('GET', `/checadores?sedeId=${encodeURIComponent(sedeId)}`),
+  registrarChecador: (data: { sn: string; sedeId: string; nombre: string; pinsProtegidos: string; ipPermitida?: string }) => authed<Checador>('POST', '/checadores', data),
+  editarChecador: (sn: string, data: Partial<Pick<Checador, 'nombre' | 'activo' | 'pinsProtegidos' | 'ipPermitida'>>) => authed<Checador>('PATCH', `/checadores/${sn}`, data),
+  accesos: (sedeId: string) => authed<AccesoChecador[]>('GET', `/checadores/accesos/${sedeId}`),
 }

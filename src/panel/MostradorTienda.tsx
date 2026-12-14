@@ -3,6 +3,7 @@ import { ApiError } from '../auth/api'
 import { Icono } from './Icono'
 import { api, pesos, type ItemVenta, type Producto, type Promocion } from './api'
 import { confirmarExito, useEspejo, useVerMas, destacadosPrimero } from './Navegacion'
+import { actualizarPuerta } from './puerta'
 
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : 'Algo salió mal. Inténtalo de nuevo.')
 
@@ -46,7 +47,9 @@ export function VentaTab({ sedeId, onVenta }: { sedeId: string; onVenta: () => v
     setError(null)
     try {
       const r = await api.vender(sedeId, carrito.map(({ tipo, id, cantidad }) => ({ tipo, id, cantidad })), metodo)
-      confirmarExito('Venta registrada', `${pesos(r.total)} en ${metodo}.`)
+      const visitas = r.pasesVisita ? [r.pasesVisita === 1 ? 'Ábrele la puerta con el botón "Abrir a visita".' : `Ábreles la puerta con los ${r.pasesVisita} botones "Abrir a visita".`] : []
+      confirmarExito('Venta registrada', `${pesos(r.total)} en ${metodo}.`, ...visitas)
+      if (r.pasesVisita) actualizarPuerta()
       setCarrito([])
       cargar()
       onVenta()

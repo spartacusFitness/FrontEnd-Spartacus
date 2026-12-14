@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, type Yo } from '../auth/api'
+import { BitacoraAccesos, BitacoraAperturas, ChecadoresTab } from './Checador'
 import { RetosAdmin } from './Comunidad'
+import { MuroAdmin } from './Muro'
 import { DashboardTab } from './DashboardTab'
 import { BotonesEdicion, ModalEdicion, Pestanas, hayCambios, useEspejo, useVerMas, BotonCrear } from './Navegacion'
 import { PanelLayout, sedesDe, tiene } from './PanelLayout'
@@ -41,7 +43,7 @@ export default function AdminPage() {
   )
 }
 
-type Tab = 'dashboard' | 'sede' | 'planes' | 'productos' | 'promociones' | 'retos' | 'recepcion' | 'coaches' | 'bitacora'
+type Tab = 'dashboard' | 'sede' | 'planes' | 'productos' | 'promociones' | 'retos' | 'muro' | 'recepcion' | 'coaches' | 'checador' | 'bitacora'
 
 function Admin({ yo }: { yo: Yo }) {
   const [sedes, setSedes] = useState<Sede[]>([])
@@ -96,9 +98,11 @@ function Admin({ yo }: { yo: Yo }) {
           { id: 'productos', texto: 'Productos', icono: 'productos', principal: true },
           { id: 'promociones', texto: 'Promociones', icono: 'promociones', principal: true },
           { id: 'retos', texto: 'Retos', icono: 'retos' },
+          { id: 'muro', texto: 'Muro', icono: 'mensajes' },
           { id: 'recepcion', texto: 'Recepción', icono: 'recepcion' },
           { id: 'coaches', texto: 'Coaches', icono: 'coaches' },
-          { id: 'bitacora', texto: 'Bitácora', icono: 'bitacora' },
+          { id: 'checador', texto: 'Checador', icono: 'checador' },
+          { id: 'bitacora', texto: 'Bitácoras', icono: 'bitacora' },
         ]}
       />
 
@@ -106,12 +110,14 @@ function Admin({ yo }: { yo: Yo }) {
       {sede && tab === 'productos' && <ProductosTab key={sede.id} sedeId={sede.id} />}
       {sede && tab === 'promociones' && <PromocionesTab key={sede.id} sedeId={sede.id} />}
       {sede && tab === 'retos' && <RetosAdmin key={sede.id} sedeId={sede.id} />}
+      {sede && tab === 'muro' && <MuroAdmin key={sede.id} sedeId={sede.id} sede={sede.nombre} />}
       {tab === 'sede' && permitidas === null && <NuevaSede onCreada={(nueva) => { setSedeId(nueva); recargar() }} />}
       {sede && tab === 'sede' && <SedeTab key={sede.id} sede={sede} onGuardada={recargar} esAdmin={permitidas === null} />}
       {sede && tab === 'planes' && <PlanesTab key={sede.id} sedeId={sede.id} />}
       {sede && tab === 'recepcion' && <RecepcionTab key={sede.id} sedeId={sede.id} />}
       {sede && tab === 'coaches' && <CoachesTab key={sede.id} sedeId={sede.id} />}
-      {sede && tab === 'bitacora' && <BitacoraTab key={sede.id} sedeId={sede.id} />}
+      {sede && tab === 'checador' && <ChecadoresTab key={sede.id} sedeId={sede.id} />}
+      {sede && tab === 'bitacora' && <BitacorasTab key={sede.id} sedeId={sede.id} />}
     </>
   )
 }
@@ -721,6 +727,21 @@ function CoachesTab({ sedeId }: { sedeId: string }) {
 /* ---------------- Bitácora ---------------- */
 
 const ACCIONES: Record<string, string> = {
+  'checador.registrar': 'Registró checador',
+  'checador.editar': 'Editó checador',
+  'checador.baja': 'Quitó usuario del checador',
+  'checador.alta_manual': 'ALERTA: alta directa en la tablet',
+  'checador.acceso_ajeno': 'ALERTA: entró alguien que no es socio',
+  'checador.acceso_sin_membresia': 'ALERTA: entró sin membresía vigente',
+  'checador.rostro_rechazado': 'El checador rechazó una foto',
+  'rostro.registrar': 'Registró rostro de socio',
+  'rostro.reponer': 'Volvió a cargar un socio al checador',
+  'checador.borrado_en_equipo': 'ALERTA: borraron usuarios en la tablet',
+  'checador.rostro_borrado_en_equipo': 'ALERTA: borraron caras en la tablet',
+  'checador.abrir_puerta': 'Abrió la puerta desde recepción',
+  'checador.abrir_puerta_sospechosa': 'SOSPECHOSO: abrió la puerta desde recepción',
+  'checador.abrir_puerta_emergencia': 'EMERGENCIA: abrió la puerta desde recepción',
+  'checador.abrir_puerta_pin_incorrecto': 'SOSPECHOSO: PIN equivocado al abrir la puerta',
   'turno.abrir': 'Abrió turno',
   'turno.cerrar': 'Cerró turno (corte)',
   'cobro.membresia': 'Cobró membresía',
@@ -760,39 +781,75 @@ const ACCIONES: Record<string, string> = {
   'recepcion.restablecer': 'Restableció contraseña de recepción',
 }
 
-function BitacoraTab({ sedeId }: { sedeId: string }) {
+type Bitacora = 'ventas' | 'accesos' | 'aperturas' | 'incidencias' | 'otros'
+
+const BITACORAS: { id: Bitacora; titulo: string; texto: string; alerta?: boolean }[] = [
+  { id: 'ventas', titulo: 'Bitácora de ventas', texto: 'Cobros de membresía, ventas de mostrador, turnos y cortes, inventario.' },
+  { id: 'accesos', titulo: 'Bitácora de accesos', texto: 'Cada vez que alguien pasa su cara: repetidas y cuántas veces entra al día.' },
+  { id: 'aperturas', titulo: 'Bitácora de aperturas de recepción', texto: 'Quién abrió la puerta desde el sistema y por qué. Sospechosas en rojo, emergencias en amarillo.' },
+  { id: 'incidencias', titulo: 'Bitácora de incidencias', texto: 'Lo que pasa en la tablet: altas directas, usuarios o caras borradas, entradas sin membresía, PIN equivocado.', alerta: true },
+  { id: 'otros', titulo: 'Cambios en el sistema', texto: 'Planes, productos, promociones, coaches, recepcionistas y configuración de la sede.' },
+]
+
+/** Menú de bitácoras: cada una se abre en su propio modal. */
+function BitacorasTab({ sedeId }: { sedeId: string }) {
+  const [abierta, setAbierta] = useState<Bitacora | null>(null)
+  const actual = BITACORAS.find((b) => b.id === abierta)
+  return (
+    <>
+      <div className="bitacoras">
+        {BITACORAS.map((b) => (
+          <button key={b.id} type="button" className={`card glass bitacoras__item ${b.alerta ? 'bitacoras__item--alerta' : ''}`} onClick={() => setAbierta(b.id)}>
+            <strong>{b.titulo}</strong>
+            <small>{b.texto}</small>
+          </button>
+        ))}
+      </div>
+      {actual && (
+        <ModalEdicion titulo={actual.titulo} onCerrar={() => setAbierta(null)}>
+          <div className="bitacora-modal">
+            {actual.id === 'accesos' ? (
+              <BitacoraAccesos sedeId={sedeId} />
+            ) : actual.id === 'aperturas' ? (
+              <BitacoraAperturas sedeId={sedeId} />
+            ) : (
+              <BitacoraGeneral sedeId={sedeId} tipo={actual.id} />
+            )}
+          </div>
+        </ModalEdicion>
+      )}
+    </>
+  )
+}
+
+function BitacoraGeneral({ sedeId, tipo }: { sedeId: string; tipo: 'ventas' | 'incidencias' | 'otros' }) {
   const [filas, setFilas] = useState<EntradaBitacora[] | null>(null)
   const [verFilas, masFilas] = useVerMas(filas ?? [], 25)
   useEffect(() => {
-    api.bitacora(sedeId).then(setFilas).catch(() => setFilas([]))
-  }, [sedeId])
+    api.bitacora(sedeId, tipo).then(setFilas).catch(() => setFilas([]))
+  }, [sedeId, tipo])
+  if (!filas) return <p className="field__hint">Cargando…</p>
+  if (filas.length === 0) return <p className="field__hint">{tipo === 'incidencias' ? 'Sin incidencias. Todo en orden.' : 'Sin movimientos todavía.'}</p>
   return (
-    <div className="card glass">
-      <h2 className="h3">Bitácora</h2>
-      {!filas ? (
-        <p className="field__hint">Cargando…</p>
-      ) : filas.length === 0 ? (
-        <p className="field__hint">Sin movimientos todavía.</p>
-      ) : (
-        <><div style={{ overflowX: 'auto' }}>
-          <table className="tabla">
-            <thead>
-              <tr><th>Fecha</th><th>Acción</th><th>Detalle</th></tr>
-            </thead>
-            <tbody>
-              {verFilas.map((b) => (
-                <tr key={b.id}>
-                  <td>{horaMx(b.createdAt)}</td>
-                  <td>{ACCIONES[b.accion] ?? b.accion}</td>
-                  <td><small>{resumen(b)}</small></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {masFilas}</>
-      )}
-    </div>
+    <>
+      <div style={{ overflowX: 'auto' }}>
+        <table className="tabla">
+          <thead>
+            <tr><th>Fecha</th><th>Acción</th><th>Detalle</th></tr>
+          </thead>
+          <tbody>
+            {verFilas.map((b) => (
+              <tr key={b.id} className={tipo === 'incidencias' || b.accion.endsWith('_sospechosa') ? 'fila--alerta' : b.accion.endsWith('_emergencia') ? 'fila--emergencia' : undefined}>
+                <td>{horaMx(b.createdAt)}</td>
+                <td>{ACCIONES[b.accion] ?? b.accion}</td>
+                <td><small>{resumen(b)}</small></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {masFilas}
+    </>
   )
 }
 
@@ -805,6 +862,11 @@ function resumen(b: EntradaBitacora): string {
   if (b.accion.startsWith('dia_cerrado')) return `${d.fecha ?? ''} ${d.motivo ?? ''}`
   if (b.accion === 'plan.crear') return `${d.nombre} · ${pesos(Number(d.precio))}`
   if (b.accion === 'venta.productos') return `${(d.items as string[] | undefined)?.join(', ') ?? ''} · ${pesos(Number(d.total))} · ${d.metodo}`
+  if (b.accion === 'checador.alta_manual') return `PIN ${d.pin}${d.nombre ? ` · ${d.nombre}` : ''} (dado de alta en la tablet, no en el sistema)`
+  if (b.accion === 'checador.acceso_ajeno') return `PIN ${d.pin}`
+  if (b.accion === 'checador.borrado_en_equipo' || b.accion === 'checador.rostro_borrado_en_equipo') return `PIN ${(d.pins as string[] | undefined)?.join(', ') ?? ''}`
+  if (b.accion === 'checador.abrir_puerta_pin_incorrecto') return `Motivo: ${d.motivo ?? ''}${d.detalle ? ` (${d.detalle})` : ''}`
+  if (b.accion === 'checador.rostro_rechazado') return `Código ${d.codigo ?? ''}`
   if (b.accion.startsWith('inventario.')) return `${d.producto} · ${Number(d.cantidad) > 0 ? '+' : ''}${d.cantidad} → ${d.stock}${d.motivo ? ` · ${d.motivo}` : ''}`
   return ''
 }

@@ -11,6 +11,7 @@ const UI = {
   recepcion: 'M3 18h18M5 18a7 7 0 0 1 14 0M12 11V8M10 8h4',
   coaches: 'M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12',
   bitacora: 'M9 3h6v3H9zM7 4.5H5V21h14V4.5h-2M9 11h6M9 15h4',
+  checador: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M9 10h.01M15 10h.01M9 15a4 4 0 0 0 6 0',
   socios: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M18.5 14.5A6 6 0 0 1 22 21',
   venta: 'M3 4h2l2.4 11h10.8L21 7H6.2M9 20.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM18 20.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
   solicitudes: 'M3 13 6 5h12l3 8v6H3zM3 13h5l1 3h6l1-3h5',

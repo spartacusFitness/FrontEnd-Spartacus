@@ -7,7 +7,9 @@ import type { AuthError } from '@supabase/supabase-js'
 import { getRemember, setRemember, supabase } from '../lib/supabase'
 import { publicJwk, rotateDeviceKeys, signatureHeaders } from './keys'
 
-export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:3000'
+// Sin VITE_API_URL: el backend está en la misma máquina que sirve la página, puerto 3000 (así funciona
+// igual con localhost que con la IP de la red local, aunque el router la cambie).
+export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) || `${location.protocol}//${location.hostname}:3000`
 
 export type Rol = 'admin' | 'encargado' | 'recepcion' | 'coach' | 'socio'
 

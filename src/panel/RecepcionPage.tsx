@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
 import { ApiError, type Yo } from '../auth/api'
+import { AbrirASocio, AvisoAccesos, BotonPuerta, RostroSocio } from './Checador'
 import { InventarioTab, VentaTab } from './MostradorTienda'
 import { Pestanas, confirmarExito, useEspejo } from './Navegacion'
 import { PanelLayout, sedesDe, tiene } from './PanelLayout'
@@ -69,6 +70,8 @@ function Recepcion({ yo }: { yo: Yo }) {
 
   return (
     <>
+      <AvisoAccesos key={sedeId} sedeId={sedeId} />
+      <BotonPuerta sedeId={sedeId} />
       <div className="panel-head">
         <div>
           <h1>Recepción {estado?.sede.nombre ?? ''}</h1>
@@ -209,7 +212,7 @@ function SociosTab({
     return () => clearTimeout(t)
   }, [q, sedeId, version])
 
-  // Tras cobrar o registrar entrada: refresca la lista y los indicadores del turno.
+  // Tras cobrar: refresca la lista y los indicadores del turno.
   const cambio = () => {
     setVersion((v) => v + 1)
     onCambio()
@@ -242,7 +245,7 @@ function SociosTab({
       {seleccion ? (
         <FichaSocio key={seleccion.perfilId + (seleccion.n ?? '')} sedeId={sedeId} planes={planes} seleccion={seleccion} onCambio={cambio} onSolicitudCompletada={() => onSeleccion({ ...seleccion, solicitudId: undefined })} />
       ) : (
-        <div className="card glass"><p className="field__hint">Elige un socio para ver su membresía, registrar su entrada o cobrar.</p></div>
+        <div className="card glass"><p className="field__hint">Elige un socio para ver su membresía o cobrar.</p></div>
       )}
     </div>
   )
@@ -284,7 +287,6 @@ function FichaSocio({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEspejo(null, error)
-  const [banner, setBanner] = useState<{ texto: string; ok: boolean } | null>(null)
   // Tras cobrar se oculta el formulario para no cobrar dos veces por error.
   const [cobrado, setCobrado] = useState<string | null>(null)
 
@@ -298,7 +300,6 @@ function FichaSocio({
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
     setError(null)
-    setBanner(null)
     try {
       await fn()
       cargar()
@@ -326,16 +327,7 @@ function FichaSocio({
         </div>
       </div>
 
-      {banner && <p className={`banner ${banner.ok ? 'banner--ok' : 'banner--bad'}`} role="status">{banner.texto}</p>}
-
-      <button
-        type="button"
-        className="btn btn--glass glass"
-        disabled={busy}
-        onClick={() => run(async () => { const r = await api.entrada(sedeId, f.id); if (r.resultado === 'permitida') confirmarExito('Entrada registrada', `${f.nombre ?? f.email} puede pasar.`); else setBanner(RESULTADO[r.resultado]) })}
-      >
-        Registrar entrada
-      </button>
+      {f.vigente && <AbrirASocio sedeId={sedeId} perfilId={f.id} nombre={f.nombre ?? f.email} />}
 
       {cobrado ? (
         <div className="cobro-hecho">
@@ -393,6 +385,8 @@ function FichaSocio({
         {busy ? 'Un momento…' : `Cobrar ${plan ? pesos(plan.precio) : ''}`}
       </button>
       </>)}
+
+      <RostroSocio sedeId={sedeId} perfilId={f.id} nombre={f.nombre ?? f.email} />
 
       {f.asistencias.length > 0 && (
         <>

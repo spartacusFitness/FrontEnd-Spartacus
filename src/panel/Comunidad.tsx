@@ -1,16 +1,27 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../auth/api'
-import { BotonCrear, BotonesEdicion, IconoNav, ModalEdicion, avisar, confirmarExito, hayCambios, useVerMas } from './Navegacion'
+import { BotonCrear, BotonesEdicion, ModalEdicion, avisar, confirmarExito, hayCambios, useVerMas } from './Navegacion'
+import { MedallasVista, MuroSocio, RankingsVista } from './Muro'
 import { api, fechaLarga, horaMx, type Comunidad, type Conversacion, type Mensaje, type RetoAdmin, type RetoInput } from './api'
 
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : 'Algo salió mal. Inténtalo de nuevo.')
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 const fechaCorta = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 /* ================= Socio: Comunidad ================= */
 
-export function ComunidadSocio({ onDatos }: { onDatos?: (c: Comunidad) => void }) {
+type Seccion = 'muro' | 'ranking' | 'medallas' | 'retos'
+const SECCIONES: { id: Seccion; texto: string }[] = [
+  { id: 'muro', texto: 'Muro' },
+  { id: 'ranking', texto: 'Rankings' },
+  { id: 'medallas', texto: 'Medallas' },
+  { id: 'retos', texto: 'Retos' },
+]
+
+/** Red social de la sede: muro, rankings por categoría, medallas (para compartir) y retos. */
+export function ComunidadSocio({ sede, onDatos }: { sede: string; onDatos?: (c: Comunidad) => void }) {
   const [c, setC] = useState<Comunidad | null>(null)
+  const [seccion, setSeccion] = useState<Seccion>('muro')
+  const [muroN, setMuroN] = useState(0)
   const [busy, setBusy] = useState(false)
   const cargar = useCallback(() => api.miComunidad().then((x) => { setC(x); onDatos?.(x) }).catch((e) => avisar('error', msg(e))), [onDatos])
   useEffect(() => {
@@ -29,11 +40,28 @@ export function ComunidadSocio({ onDatos }: { onDatos?: (c: Comunidad) => void }
     }
   }
   if (!c) return <div className="card glass panel-msg" aria-live="polite"><span className="auth__spinner" aria-hidden="true" /> Cargando…</div>
-  const obtenidos = c.logros.filter((l) => l.obtenido).length
-  const r = c.ranking
   return (
     <div className="form">
-      {/* Retos */}
+      <div className="segmentos segmentos--grande" role="tablist" aria-label="Comunidad">
+        {SECCIONES.map((x) => (
+          <button key={x.id} type="button" role="tab" aria-selected={seccion === x.id} className={`segmento ${seccion === x.id ? 'is-active' : ''}`} onClick={() => setSeccion(x.id)}>
+            {x.texto}
+          </button>
+        ))}
+      </div>
+
+      {seccion === 'muro' && <MuroSocio key={muroN} comunidad={c} sede={sede} />}
+      {seccion === 'ranking' && (
+        <RankingsVista
+          c={c}
+          busy={busy}
+          onParticipar={(si) => run(() => api.miRanking(si), si ? 'Ya apareces en los rankings.' : 'Ya no apareces en los rankings.')}
+        />
+      )}
+      {seccion === 'medallas' && (
+        <MedallasVista logros={c.logros} retos={c.retos} nombre={c.ranking.nombrePublico} sede={sede} onPublicada={() => { setMuroN((n) => n + 1); setSeccion('muro') }} />
+      )}
+      {seccion === 'retos' && (
       <section className="card glass form" aria-labelledby="retos-t">
         <h2 id="retos-t" className="h3">Retos de tu sede</h2>
         {c.retos.length === 0 && <p className="field__hint">Por ahora no hay retos. Cuando tu sede publique uno, aparecerá aquí.</p>}
@@ -61,51 +89,7 @@ export function ComunidadSocio({ onDatos }: { onDatos?: (c: Comunidad) => void }
           ))}
         </div>
       </section>
-
-      <div className="grid-2">
-        {/* Ranking opcional */}
-        <section className="card glass form" aria-labelledby="ranking-t">
-          <h2 id="ranking-t" className="h3">Ranking de {MESES[Number(r.mes.slice(5, 7)) - 1]}</h2>
-          <p className="field__hint">Días que vino cada quien este mes. Solo aparecen quienes lo activan.</p>
-          <label className="check">
-            <input type="checkbox" checked={r.participo} disabled={busy} onChange={(e) => run(() => api.miRanking(e.target.checked), e.target.checked ? 'Ya apareces en el ranking.' : 'Ya no apareces en el ranking.')} />
-            Aparecer en el ranking como «{r.nombrePublico}»
-          </label>
-          {r.top.length === 0 ? (
-            <p className="field__hint">Todavía nadie aparece este mes.</p>
-          ) : (
-            <ol className="ranking">
-              {r.top.map((x, i) => (
-                <li key={i} className={x.soyYo ? 'is-yo' : ''}>
-                  <span className="ranking__lugar">{x.lugar}</span>
-                  <span className="ranking__nombre">{x.nombre}{x.soyYo ? ' (tú)' : ''}</span>
-                  <strong>{x.dias} {x.dias === 1 ? 'día' : 'días'}</strong>
-                </li>
-              ))}
-            </ol>
-          )}
-          {r.participo && r.miLugar && !r.top.some((x) => x.soyYo) && <p>Vas en el lugar <strong>{r.miLugar.lugar}</strong> de {r.participantes} con {r.miLugar.dias} días.</p>}
-          {r.participo && !r.miLugar && <p className="field__hint">Aparecerás cuando registres tu primera entrada del mes.</p>}
-        </section>
-
-        {/* Logros */}
-        <section className="card glass form" aria-labelledby="logros-t">
-          <h2 id="logros-t" className="h3">Mis logros</h2>
-          <p className="field__hint">{obtenidos} de {c.logros.length} obtenidos</p>
-          <ul className="logros">
-            {c.logros.map((l) => (
-              <li key={l.clave} className={l.obtenido ? 'is-ok' : ''}>
-                <span className="logros__icono" aria-hidden="true"><IconoNav nombre={l.obtenido ? 'comunidad' : 'candado'} size={18} /></span>
-                <span className="logros__texto">
-                  <strong>{l.titulo}</strong>
-                  <small>{l.descripcion}{!l.obtenido && l.meta > 1 ? ` · ${l.actual} de ${l.meta}` : ''}</small>
-                </span>
-                <span className="visually-hidden">{l.obtenido ? 'Obtenido' : 'Pendiente'}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
+      )}
     </div>
   )
 }
