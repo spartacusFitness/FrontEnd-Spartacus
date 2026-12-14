@@ -8,7 +8,7 @@ import { compartirImagen, comprimirFoto, descargar, dibujarMedalla, type DatosMe
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Algo salió mal. Inténtalo de nuevo.')
 
 /** "hace 5 min", "hace 3 h", "ayer", "12 nov". */
-function haceCuanto(iso: string) {
+export function haceCuanto(iso: string) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000
   if (s < 60) return 'ahora'
   if (s < 3600) return `hace ${Math.floor(s / 60)} min`
@@ -17,24 +17,27 @@ function haceCuanto(iso: string) {
   return new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', timeZone: 'America/Mexico_City' })
 }
 
-function Avatar({ nombre, fotoUrl }: { nombre: string; fotoUrl: string | null }) {
+export function Avatar({ nombre, fotoUrl }: { nombre: string; fotoUrl: string | null }) {
   return <span className="avatar">{fotoUrl ? <img src={fotoUrl} alt="" referrerPolicy="no-referrer" /> : nombre[0]?.toUpperCase()}</span>
 }
 
 /* ================= Muro ================= */
 
 /** Muro del socio: publicar (texto y foto) y ver lo de su sede. */
-export function MuroSocio({ comunidad, sede }: { comunidad: Comunidad; sede: string }) {
+export function MuroSocio({ comunidad, sede, onVerPerfil }: { comunidad: Comunidad; sede: string; onVerPerfil: (id: string) => void }) {
   const [lista, setLista] = useState<Publicacion[] | null>(null)
   const [hayMas, setHayMas] = useState(false)
+  const [cursor, setCursor] = useState<number | null>(null)
   const [cargando, setCargando] = useState(false)
 
   const cargar = useCallback(async (antesDe?: number) => {
     setCargando(true)
     try {
       const r = await api.miMuro(antesDe)
-      setLista((l) => (antesDe && l ? [...l, ...r.publicaciones] : r.publicaciones))
+      // Las de quienes sigue salen arriba en la primera página; no se repiten si ya están.
+      setLista((l) => (antesDe && l ? [...l, ...r.publicaciones.filter((p) => !l.some((x) => x.id === p.id))] : r.publicaciones))
       setHayMas(r.hayMas)
+      setCursor(r.cursor)
     } catch (e) {
       avisar('error', msg(e))
       setLista((l) => l ?? [])
@@ -46,9 +49,16 @@ export function MuroSocio({ comunidad, sede }: { comunidad: Comunidad; sede: str
 
   const cambiar = (p: Publicacion) => setLista((l) => l?.map((x) => (x.id === p.id ? p : x)) ?? l)
   const quitar = (id: number) => setLista((l) => l?.filter((x) => x.id !== id) ?? l)
+  // Al seguir a alguien desde una tarjeta, todas sus publicaciones se marcan.
+  const seguido = (autorId: string, si: boolean) => setLista((l) => l?.map((x) => (x.autor.id === autorId ? { ...x, autor: { ...x.autor, loSigo: si } } : x)) ?? l)
 
   return (
     <div className="muro">
+      <div className="muro__top">
+        <button type="button" className="btn btn--glass btn--sm glass" onClick={() => onVerPerfil('yo')}>
+          <IconoNav nombre="perfil" size={16} /> Mi perfil
+        </button>
+      </div>
       <NuevaPublicacion onPublicada={(p) => setLista((l) => [p, ...(l ?? [])])} />
       {lista === null && <div className="card glass panel-msg" aria-live="polite"><span className="auth__spinner" aria-hidden="true" /> Cargando el muro…</div>}
       {lista?.length === 0 && (
@@ -57,10 +67,10 @@ export function MuroSocio({ comunidad, sede }: { comunidad: Comunidad; sede: str
         </div>
       )}
       {lista?.map((p) => (
-        <TarjetaPublicacion key={p.id} p={p} nombre={comunidad.ranking.nombrePublico} sede={sede} onCambio={cambiar} onBorrada={() => quitar(p.id)} />
+        <TarjetaPublicacion key={p.id} p={p} nombre={comunidad.ranking.nombrePublico} sede={sede} onCambio={cambiar} onBorrada={() => quitar(p.id)} onVerPerfil={onVerPerfil} onSeguido={seguido} />
       ))}
-      {hayMas && lista && (
-        <button type="button" className="btn btn--glass glass" disabled={cargando} onClick={() => void cargar(lista.at(-1)?.id)}>
+      {hayMas && lista && cursor && (
+        <button type="button" className="btn btn--glass glass" disabled={cargando} onClick={() => void cargar(cursor)}>
           {cargando ? 'Cargando…' : 'Ver más'}
         </button>
       )}
@@ -127,7 +137,7 @@ function NuevaPublicacion({ onPublicada }: { onPublicada: (p: Publicacion) => vo
   )
 }
 
-function TarjetaPublicacion({ p, nombre, sede, onCambio, onBorrada, admin }: { p: Publicacion; nombre: string; sede: string; onCambio: (p: Publicacion) => void; onBorrada: () => void; admin?: { sedeId: string } }) {
+export function TarjetaPublicacion({ p, nombre, sede, onCambio, onBorrada, admin, onVerPerfil, onSeguido }: { p: Publicacion; nombre: string; sede: string; onCambio: (p: Publicacion) => void; onBorrada: () => void; admin?: { sedeId: string }; onVerPerfil?: (id: string) => void; onSeguido?: (autorId: string, si: boolean) => void }) {
   const [verComentarios, setVerComentarios] = useState(false)
   const [compartir, setCompartir] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -142,6 +152,12 @@ function TarjetaPublicacion({ p, nombre, sede, onCambio, onBorrada, admin }: { p
     }
   }
   const animar = () => run(async () => onCambio({ ...p, ...(await api.animar(p.id, !p.meAnima)) }))
+  const seguir = () => run(async () => {
+    await api.seguir(p.autor.id, true)
+    if (onSeguido) onSeguido(p.autor.id, true)
+    else onCambio({ ...p, autor: { ...p.autor, loSigo: true } })
+    avisar('ok', `Ahora sigues a ${p.autor.nombre}. Sus publicaciones te saldrán primero.`)
+  })
   const borrar = () => {
     if (!window.confirm('¿Borrar esta publicación?')) return
     void run(async () => {
@@ -163,11 +179,26 @@ function TarjetaPublicacion({ p, nombre, sede, onCambio, onBorrada, admin }: { p
   return (
     <article className={`card glass muro__post ${p.oculta ? 'is-oculta' : ''}`}>
       <header className="muro__autor">
-        <Avatar nombre={p.autor.nombre} fotoUrl={p.autor.fotoUrl} />
-        <div>
-          <strong>{p.autor.nombre}{p.mia ? ' (tú)' : ''}</strong>
-          <small>{haceCuanto(p.fecha)}</small>
-        </div>
+        {onVerPerfil ? (
+          <button type="button" className="muro__quien" onClick={() => onVerPerfil(p.mia ? 'yo' : p.autor.id)} aria-label={`Ver el perfil de ${p.autor.nombre}`}>
+            <Avatar nombre={p.autor.nombre} fotoUrl={p.autor.fotoUrl} />
+            <span>
+              <strong>{p.autor.nombre}{p.mia ? ' (tú)' : ''}</strong>
+              <small>{haceCuanto(p.fecha)}{p.deSeguido ? ' · Sigues' : ''}</small>
+            </span>
+          </button>
+        ) : (
+          <>
+            <Avatar nombre={p.autor.nombre} fotoUrl={p.autor.fotoUrl} />
+            <div>
+              <strong>{p.autor.nombre}{p.mia ? ' (tú)' : ''}</strong>
+              <small>{haceCuanto(p.fecha)}</small>
+            </div>
+          </>
+        )}
+        {onVerPerfil && !admin && !p.mia && !p.autor.loSigo && (
+          <button type="button" className="btn btn--red btn--sm" disabled={busy} onClick={() => void seguir()}>Seguir</button>
+        )}
         {p.oculta && <span className="tag tag--warn">Oculta{admin && p.reportes ? ` · ${p.reportes} reportes` : ''}</span>}
         {!p.oculta && admin && !!p.reportes && <span className="tag tag--bad">{p.reportes} {p.reportes === 1 ? 'reporte' : 'reportes'}</span>}
       </header>
@@ -439,6 +470,7 @@ export function MuroAdmin({ sedeId, sede }: { sedeId: string; sede: string }) {
   const [vista, setVista] = useState<'reportadas' | 'todo'>('reportadas')
   const [lista, setLista] = useState<Publicacion[] | null>(null)
   const [hayMas, setHayMas] = useState(false)
+  const [cursor, setCursor] = useState<number | null>(null)
   const cargar = useCallback(
     async (antesDe?: number) => {
       try {
@@ -449,6 +481,7 @@ export function MuroAdmin({ sedeId, sede }: { sedeId: string; sede: string }) {
           const r = await api.muroAdmin(sedeId, antesDe)
           setLista((l) => (antesDe && l ? [...l, ...r.publicaciones] : r.publicaciones))
           setHayMas(r.hayMas)
+          setCursor(r.cursor)
         }
       } catch (e) {
         avisar('error', msg(e))
@@ -485,7 +518,7 @@ export function MuroAdmin({ sedeId, sede }: { sedeId: string; sede: string }) {
           onBorrada={() => setLista((l) => l?.filter((y) => y.id !== p.id) ?? l)}
         />
       ))}
-      {hayMas && lista && <button type="button" className="btn btn--glass glass" onClick={() => void cargar(lista.at(-1)?.id)}>Ver más</button>}
+      {hayMas && lista && <button type="button" className="btn btn--glass glass" onClick={() => void cargar(cursor ?? undefined)}>Ver más</button>}
     </div>
   )
 }

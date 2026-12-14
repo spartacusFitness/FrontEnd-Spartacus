@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import { ApiError } from '../auth/api'
 import { BotonCrear, BotonesEdicion, ModalEdicion, avisar, confirmarExito, hayCambios, useVerMas } from './Navegacion'
 import { MedallasVista, MuroSocio, RankingsVista } from './Muro'
+import { PerfilSocial } from './Social'
 import { api, fechaLarga, horaMx, type Comunidad, type Conversacion, type Mensaje, type RetoAdmin, type RetoInput } from './api'
 
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : 'Algo salió mal. Inténtalo de nuevo.')
@@ -22,6 +23,8 @@ export function ComunidadSocio({ sede, onDatos }: { sede: string; onDatos?: (c: 
   const [c, setC] = useState<Comunidad | null>(null)
   const [seccion, setSeccion] = useState<Seccion>('muro')
   const [muroN, setMuroN] = useState(0)
+  // Perfiles abiertos (se puede ir de un perfil a otro y volver).
+  const [perfiles, setPerfiles] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const cargar = useCallback(() => api.miComunidad().then((x) => { setC(x); onDatos?.(x) }).catch((e) => avisar('error', msg(e))), [onDatos])
   useEffect(() => {
@@ -40,6 +43,10 @@ export function ComunidadSocio({ sede, onDatos }: { sede: string; onDatos?: (c: 
     }
   }
   if (!c) return <div className="card glass panel-msg" aria-live="polite"><span className="auth__spinner" aria-hidden="true" /> Cargando…</div>
+  const verPerfil = (id: string) => setPerfiles((p) => [...p, id])
+  if (perfiles.length) {
+    return <PerfilSocial id={perfiles.at(-1)!} sede={sede} onVolver={() => { setPerfiles((p) => p.slice(0, -1)); if (perfiles.length === 1) setMuroN((n) => n + 1) }} onVerPerfil={verPerfil} />
+  }
   return (
     <div className="form">
       <div className="segmentos segmentos--grande" role="tablist" aria-label="Comunidad">
@@ -50,7 +57,7 @@ export function ComunidadSocio({ sede, onDatos }: { sede: string; onDatos?: (c: 
         ))}
       </div>
 
-      {seccion === 'muro' && <MuroSocio key={muroN} comunidad={c} sede={sede} />}
+      {seccion === 'muro' && <MuroSocio key={muroN} comunidad={c} sede={sede} onVerPerfil={verPerfil} />}
       {seccion === 'ranking' && (
         <RankingsVista
           c={c}

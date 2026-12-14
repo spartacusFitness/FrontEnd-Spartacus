@@ -6,6 +6,7 @@ import { Icono } from './Icono'
 import { IconoNav, Pestanas, avisar, confirmarExito, type IconoUI, useVerMas, destacadosPrimero, BotonesEdicion, ModalEdicion, hayCambios } from './Navegacion'
 import { ChatSocio, ComunidadSocio } from './Comunidad'
 import { RostroSocio } from './Checador'
+import { Notificaciones } from './Social'
 import { PanelLayout, tiene } from './PanelLayout'
 import { api, fechaLarga, horaMx, pesos, type Catalogo, type FichaEntrenamiento, type MiMembresia, type Nutricion, type Objetivo, type Plan, type Promocion, type Rutina, type RutinaInput, type Sexo } from './api'
 
@@ -27,7 +28,7 @@ export default function SocioPage() {
   )
 }
 
-type Tab = 'inicio' | 'rutina' | 'nutricion' | 'pagos' | 'tienda' | 'comunidad' | 'coach' | 'perfil'
+type Tab = 'inicio' | 'rutina' | 'nutricion' | 'pagos' | 'tienda' | 'comunidad' | 'notificaciones' | 'coach' | 'perfil'
 
 /** Acción con su propio aviso (ok / error) y estado de carga. */
 function useAccion() {
@@ -95,6 +96,15 @@ function MiApp({ yo: yoInicial }: { yo: Yo }) {
     const t = setInterval(ver, 60_000)
     return () => clearInterval(t)
   }, [activa, tab])
+  // Notificaciones nuevas (seguidores, publicaciones de quienes sigue, promos de hoy).
+  const [notifs, setNotifs] = useState(0)
+  useEffect(() => {
+    if (!activa) return
+    const ver = () => api.notificacionesPendientes().then((x) => setNotifs(x.n)).catch(() => {})
+    ver()
+    const t = setInterval(ver, 60_000)
+    return () => clearInterval(t)
+  }, [activa, tab])
 
   if (!yo.sede) {
     return (
@@ -116,6 +126,17 @@ function MiApp({ yo: yoInicial }: { yo: Yo }) {
           <h1>Hola, {nombreCorto}</h1>
           <p>Sede {yo.sede.nombre}</p>
         </div>
+        {!bloqueada && (
+          <button
+            type="button"
+            className={`icon-btn glass campana ${tab === 'notificaciones' ? 'is-on' : ''}`}
+            aria-label={notifs ? `Notificaciones: ${notifs} nuevas` : 'Notificaciones'}
+            onClick={() => setTab('notificaciones')}
+          >
+            <IconoNav nombre="campana" />
+            {!!notifs && <span className="ptab__aviso campana__n" aria-hidden="true">{notifs > 99 ? '99+' : notifs}</span>}
+          </button>
+        )}
       </div>
 
       <Pestanas<Tab>
@@ -127,6 +148,7 @@ function MiApp({ yo: yoInicial }: { yo: Yo }) {
           { id: 'rutina', texto: 'Rutina', icono: icono('coaches'), principal: true },
           { id: 'comunidad', texto: 'Comunidad', icono: icono('comunidad'), principal: true },
           { id: 'pagos', texto: 'Pagos', icono: 'membresia', principal: true },
+          { id: 'notificaciones', texto: 'Notificaciones', icono: icono('campana'), aviso: notifs || undefined },
           { id: 'nutricion', texto: 'Nutrición', icono: icono('nutricion') },
           { id: 'tienda', texto: 'Tienda', icono: icono('venta'), aviso: promosNuevas || undefined },
           { id: 'coach', texto: 'Mi coach', icono: icono('mensajes'), aviso: sinLeer || undefined },
@@ -138,6 +160,8 @@ function MiApp({ yo: yoInicial }: { yo: Yo }) {
       {bloqueada && tab === 'comunidad' && <Bloqueado titulo="Comunidad" incluye={['Muro de tu sede: publica y comparte', 'Medallas para compartir en redes', 'Rankings por categoría (opcional)', 'Retos con premio']} ir={setTab} />}
       {bloqueada && tab === 'coach' && <Bloqueado titulo="Mi coach" incluye={['Pregúntale a los coaches de tu sede']} ir={setTab} />}
       {!bloqueada && tab === 'comunidad' && <ComunidadSocio sede={yo.sede.nombre} />}
+      {!bloqueada && tab === 'notificaciones' && <Notificaciones sede={yo.sede.nombre} onLeidas={() => setNotifs(0)} irTienda={() => setTab('tienda')} />}
+      {bloqueada && tab === 'notificaciones' && <Bloqueado titulo="Notificaciones" incluye={['Quién comenzó a seguirte', 'Publicaciones de quienes sigues', 'Promos del día de tu sede']} ir={setTab} />}
       {!bloqueada && tab === 'coach' && <ChatSocio />}
       {bloqueada && tab === 'rutina' && <Bloqueado titulo="Mi rutina" incluye={['Tu rutina semanal (la generas tú o tu coach)', 'Ejercicios, series, repeticiones y descansos', 'Indicaciones de cada ejercicio']} ir={setTab} />}
       {bloqueada && tab === 'nutricion' && <Bloqueado titulo="Mi nutrición" incluye={['Calorías y macros según tu objetivo', 'Ideas de comidas sin tus alérgenos', 'Consejos para tu objetivo']} ir={setTab} />}

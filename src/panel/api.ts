@@ -199,8 +199,10 @@ export interface Publicacion {
   texto: string | null
   fotoUrl: string | null
   insignia: { clave: string; titulo: string; descripcion: string } | null
-  autor: { nombre: string; fotoUrl: string | null }
+  autor: { id: string; nombre: string; fotoUrl: string | null; loSigo: boolean }
   mia: boolean
+  /** de alguien que sigue (sale arriba en el muro) */
+  deSeguido?: boolean
   oculta: boolean
   fecha: string
   animos: number
@@ -211,6 +213,18 @@ export interface Publicacion {
   reportes?: number
 }
 export interface ComentarioMuro { id: number; texto: string; fecha: string; autor: { nombre: string; fotoUrl: string | null }; mio: boolean }
+export interface PaginaMuro { publicaciones: Publicacion[]; hayMas: boolean; cursor: number | null }
+export interface PerfilPublico { id: string; nombre: string; fotoUrl: string | null; desde: string; soyYo: boolean; seguidores: number; siguiendo: number; publicaciones: number; loSigo: boolean; meSigue: boolean }
+export interface PersonaSocial { id: string; nombre: string; fotoUrl: string | null; desde: string; soyYo: boolean; loSigo: boolean; meSigue: boolean }
+export interface Notificacion {
+  id: number
+  tipo: 'seguidor' | 'publicacion' | 'promo'
+  fecha: string
+  leida: boolean
+  actor: { id: string; nombre: string; fotoUrl: string | null; loSigo: boolean } | null
+  publicacion: { id: number; texto: string | null; fotoUrl: string | null; insignia: string | null } | null
+  promo: { id: number; nombre: string; precio: number } | null
+}
 export interface PublicacionInput { texto?: string | null; fotoPath?: string | null; logro?: string | null; retoId?: number | null }
 export interface RetoAdmin { id: number; nombre: string; descripcion: string | null; meta: number; desde: string; hasta: string; premio: string | null; activo: boolean; inscritos: number; cumplieron: { nombre: string; dias: number }[] }
 export interface RetoInput { nombre: string; descripcion: string | null; meta: number; desde: string; hasta: string; premio: string | null }
@@ -510,7 +524,15 @@ export const api = {
   miSalud: (data: { condiciones: string | null; alergias: string | null }) => authed<{ condiciones: string | null; alergias: string | null }>('PUT', '/yo/salud', data),
   miNutricion: () => authed<Nutricion>('GET', '/yo/nutricion'),
   miComunidad: () => authed<Comunidad>('GET', '/yo/comunidad'),
-  miMuro: (antesDe?: number) => authed<{ publicaciones: Publicacion[]; hayMas: boolean }>('GET', `/yo/muro${antesDe ? `?antesDe=${antesDe}` : ''}`),
+  miMuro: (antesDe?: number) => authed<PaginaMuro>('GET', `/yo/muro${antesDe ? `?antesDe=${antesDe}` : ''}`),
+  perfilSocial: (id: string) => authed<PerfilPublico>('GET', `/yo/perfiles/${id}`),
+  publicacionesDe: (id: string, antesDe?: number) => authed<PaginaMuro>('GET', `/yo/perfiles/${id}/publicaciones${antesDe ? `?antesDe=${antesDe}` : ''}`),
+  seguidores: (id: string) => authed<PersonaSocial[]>('GET', `/yo/perfiles/${id}/seguidores`),
+  siguiendo: (id: string) => authed<PersonaSocial[]>('GET', `/yo/perfiles/${id}/siguiendo`),
+  seguir: (id: string, si: boolean) => authed<PerfilPublico>('PUT', `/yo/perfiles/${id}/seguir`, { si }),
+  notificaciones: () => authed<Notificacion[]>('GET', '/yo/notificaciones'),
+  notificacionesPendientes: () => authed<{ n: number }>('GET', '/yo/notificaciones/pendientes'),
+  marcarNotificaciones: () => authed<void>('POST', '/yo/notificaciones/leidas'),
   fotoMuro: () => authed<{ path: string; token: string }>('POST', '/yo/muro/foto'),
   publicar: (data: PublicacionInput) => authed<Publicacion>('POST', '/yo/muro', data),
   borrarPublicacion: (id: number) => authed<void>('DELETE', `/yo/muro/${id}`),
@@ -519,7 +541,7 @@ export const api = {
   comentar: (id: number, texto: string) => authed<ComentarioMuro[]>('POST', `/yo/muro/${id}/comentarios`, { texto }),
   borrarComentario: (id: number, cid: number) => authed<void>('DELETE', `/yo/muro/${id}/comentarios/${cid}`),
   reportar: (id: number, motivo: string | null) => authed<{ oculta: boolean }>('POST', `/yo/muro/${id}/reporte`, { motivo }),
-  muroAdmin: (s: string, antesDe?: number) => authed<{ publicaciones: Publicacion[]; hayMas: boolean }>('GET', `/sedes/${s}/muro${antesDe ? `?antesDe=${antesDe}` : ''}`),
+  muroAdmin: (s: string, antesDe?: number) => authed<PaginaMuro>('GET', `/sedes/${s}/muro${antesDe ? `?antesDe=${antesDe}` : ''}`),
   muroReportadas: (s: string) => authed<Publicacion[]>('GET', `/sedes/${s}/muro/reportadas`),
   comentariosAdmin: (s: string, id: number) => authed<ComentarioMuro[]>('GET', `/sedes/${s}/muro/${id}/comentarios`),
   moderar: (s: string, id: number, oculta: boolean) => authed<void>('PATCH', `/sedes/${s}/muro/${id}`, { oculta }),

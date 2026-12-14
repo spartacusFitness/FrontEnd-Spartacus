@@ -954,3 +954,44 @@ button.fila:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; 
 
 .compartir__img { width: 100%; max-width: 360px; justify-self: center; border-radius: 16px; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.9); }
 .compartir__redes { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- Red social: seguir, perfiles y notificaciones ---------- */
+.muro__top { display: flex; justify-content: flex-end; }
+.muro__quien { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.muro__quien > span { display: grid; min-width: 0; }
+.muro__quien strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.muro__quien small { color: var(--grey-l); }
+.muro__quien:hover strong { text-decoration: underline; }
+.muro__quien:focus-visible { outline: 3px solid var(--red); outline-offset: 4px; border-radius: 8px; }
+.muro__quien .avatar { width: 36px; height: 36px; font-size: 15px; flex: none; }
+
+.perfil-social__volver { justify-self: start; }
+.perfil-social { display: grid; grid-template-columns: auto 1fr; gap: 14px 16px; align-items: center; }
+.perfil-social > .avatar { width: 72px; height: 72px; font-size: 28px; }
+.perfil-social__info { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.perfil-social__info h2 { margin: 0; overflow-wrap: anywhere; }
+.perfil-social__info small { color: var(--grey-l); }
+.perfil-social__stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; list-style: none; margin: 0; padding: 0; }
+.perfil-social__stats li > *, .perfil-social__stats li { display: grid; justify-items: center; gap: 2px; }
+.perfil-social__stats button { width: 100%; padding: 8px 4px; border: 1px solid var(--glass-edge); border-radius: 14px; background: var(--glass-bg); color: inherit; font: inherit; cursor: pointer; }
+.perfil-social__stats li:first-child { padding: 8px 4px; }
+.perfil-social__stats button:hover { background: rgba(255, 255, 255, 0.14); }
+.perfil-social__stats strong { font-size: 1.4rem; font-weight: 900; }
+.perfil-social__stats span { font-size: 13px; color: var(--grey-l); }
+.perfil-social > .btn { grid-column: 1 / -1; }
+.perfil-social__sub { margin-top: 6px; }
+
+.lista-social, .notifs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lista-social li, .notifs li { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 14px; }
+.notifs li.is-nueva { background: rgba(225, 6, 0, 0.16); }
+.notifs__cuerpo { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; line-height: 1.35; }
+.notifs__cuerpo > span:not(.avatar) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.notifs__cuerpo small { display: block; color: var(--grey-l); font-size: 13px; margin-top: 2px; }
+.notifs__cuerpo .avatar { width: 40px; height: 40px; font-size: 16px; flex: none; }
+.notifs__icono { background: var(--red); color: #fff; }
+.notifs__mini { width: 48px; height: 48px; object-fit: cover; border-radius: 10px; flex: none; }
+.notifs__cuerpo:focus-visible { outline: 3px solid var(--red); outline-offset: 4px; border-radius: 8px; }
+
+.campana { position: relative; align-self: center; }
+.campana.is-on { background: var(--red); }
+.campana__n { position: absolute; top: -4px; right: -6px; min-width: 20px; height: 20px; font-size: 11px; }
